@@ -1,3 +1,11 @@
+# Custom Service: GetRobotHealth
+# ==============================
+#
+# Visual Flow:
+#   robot_diagnostics (Client) --[empty request]--> /get_robot_health --> sensor_health_monitor (Server)
+#   robot_diagnostics (Client) <--[RobotHealth report]------------------- sensor_health_monitor (Server)
 
+# Request (no input fields needed)
 ---
+# Response (latest RobotHealth snapshot stored in Node 1)
 RobotHealth report

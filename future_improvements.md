@@ -2,22 +2,16 @@
 
 This document lists the current limitations of the project and practical engineering improvements that can be added next. None of these items are claimed as already implemented in the current codebase.
 
-## 1. Current Gaps Found in the Workspace
-
-These are small items noticed during inspection of the current packages:
+## 1. Current Remaining Gaps
 
 1. **No launch file in `robot_health_monitor`**:
    Currently, each node (`sensor_health_monitor`, `robot_health_reporter`, `robot_diagnostics`) must be started manually in a separate terminal. Adding a Python launch file (for example, `launch/health_monitor.launch.py`) would allow starting the monitoring stack with one `ros2 launch` command.
-2. **Placeholder package metadata**:
-   In `src/robot_health_monitor/package.xml` and `src/robot_health_monitor/setup.py`, `description`, `license`, and `maintainer_email` still contain `TODO` values from `ros2 pkg create`.
-3. **Hardcoded timeout and timer period**:
+2. **Hardcoded timeout and timer period**:
    In `sensor_health_monitor.py`, `timeout = 2.0` and the timer interval `0.5` are hardcoded inside the code instead of being declared as ROS 2 parameters.
-4. **Empty `header.frame_id`**:
+3. **Empty `header.frame_id`**:
    `sensor_health_monitor.py` stamps `self.latest_report.header.stamp` with ROS time, but leaves `header.frame_id` empty (`''`). Setting it to `'base_link'` or a configurable parameter makes the header more informative.
-5. **Shutdown handling in `robot_diagnostics.py`**:
-   `robot_diagnostics.py` calls `rclpy.spin(node)` without a `try/except KeyboardInterrupt` block, and stays running after printing its single diagnostic report instead of shutting down once the service response is handled.
-6. **Mixed comment languages**:
-   `sensor_health_monitor.py` uses English comments, while `robot_health_reporter.py` and `robot_diagnostics.py` contain Roman Urdu comments. Standardizing comments to English makes the code easier for international reviewers to read.
+4. **One-shot exit in `robot_diagnostics.py`**:
+   `robot_diagnostics.py` catches `Ctrl+C` cleanly in `main()`, but stays spinning after printing its single diagnostic report instead of exiting automatically once `response_callback` finishes.
 
 ## 2. Engineering Improvements for a Real Robot
 

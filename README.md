@@ -133,7 +133,7 @@ This repository includes a step-by-step learning guide written in simple English
 
 ## Known Limitations and Future Work
 
-See [future_improvements.md](future_improvements.md) for current gaps (such as missing launch file, hardcoded timeout, and placeholder package metadata) and planned upgrades for real-robot deployment.
+See [future_improvements.md](future_improvements.md) for current gaps (such as missing launch file and hardcoded timeout) and planned upgrades for real-robot deployment.
 
 ## AI Assistance and Project Development
 

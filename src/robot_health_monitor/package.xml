@@ -3,9 +3,9 @@
 <package format="3">
   <name>robot_health_monitor</name>
   <version>0.0.0</version>
-  <description>TODO: Package description</description>
-  <maintainer email="ubuntu@todo.todo">ubuntu</maintainer>
-  <license>TODO: License declaration</license>
+  <description>ROS 2 sensor health monitoring, reporting, and diagnostic nodes for a simulated mobile robot</description>
+  <maintainer email="zainrjzain-code@users.noreply.github.com">robot developer</maintainer>
+  <license>Apache-2.0</license>
 
   <depend>rclpy</depend>
   <depend>sensor_msgs</depend>

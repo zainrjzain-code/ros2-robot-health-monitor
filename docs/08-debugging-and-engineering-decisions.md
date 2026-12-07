@@ -294,12 +294,12 @@ ROS 2 topic remapping (`-r`) is a fast, safe way to test sensor failure paths in
 
 ---
 
-## Summary of Open Gaps (Not Yet Fixed)
+## Summary of Open Gaps (Not Yet Implemented)
 
-During code inspection, a few non-blocking design gaps were identified and intentionally left unmodified so the working codebase stays untouched:
+A few non-blocking enhancements remain open for future work:
 
-- `robot_diagnostics.py` does not catch `KeyboardInterrupt` in `main()` and continues spinning after printing its one-time service response.
+- `robot_diagnostics.py` stays spinning after printing its one-time service response until `Ctrl+C` (instead of exiting automatically).
 - `timeout = 2.0` and timer period `0.5` are hardcoded in `sensor_health_monitor.py` rather than ROS 2 parameters.
-- `robot_health_monitor` does not yet have a launch file, and its `package.xml` / `setup.py` still contain placeholder `TODO` metadata.
+- `robot_health_monitor` does not yet have a launch file, and `header.frame_id` is left empty.
 
 These items are tracked in [future_improvements.md](../future_improvements.md).

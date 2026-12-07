@@ -6,6 +6,16 @@ This walkthrough explains the actual code in `src/robot_health_interfaces` and `
 
 ## Part 1: Custom Interfaces (`robot_health_interfaces`)
 
+```mermaid
+flowchart LR
+    M["msg/RobotHealth.msg\n(header + 4 sensor bools + overall + status)"]
+    S["srv/GetRobotHealth.srv\n(Empty Request -> RobotHealth Response)"]
+    C["CMakeLists.txt\n(rosidl_generate_interfaces)"]
+    M --> C
+    S --> C
+    C -->|"Generated Python & C++ types"| PKG["robot_health_monitor nodes"]
+```
+
 ### 1.1 Custom Message: `msg/RobotHealth.msg`
 
 File: `src/robot_health_interfaces/msg/RobotHealth.msg`
@@ -65,7 +75,20 @@ rosidl_generate_interfaces(${PROJECT_NAME}
 
 File: `src/robot_health_monitor/robot_health_monitor/sensor_health_monitor.py`
 
-This node is organized into 10 clear sections (PATCH 1 through PATCH 10). Let us walk through each one.
+```mermaid
+flowchart LR
+    S1["/scan (LaserScan)"] --> CB["4 Sensor Callbacks\nsave time.monotonic()"]
+    S2["/imu/data (Imu)"] --> CB
+    S3["/joint_states (JointState)"] --> CB
+    S4["/camera/image_raw (Image)"] --> CB
+    CB --> MEM["self.last_seen"]
+    MEM --> TMR["0.5 s Timer\ncheck_sensor_health()\nelapsed <= 2.0 s"]
+    TMR --> REP["self.latest_report\n(RobotHealth)"]
+    REP -->|"Publish 2 Hz"| TOP["/robot/health"]
+    REP -->|"Service Response"| SRV["/get_robot_health"]
+```
+
+This node is organized into 10 clear sections. Let us walk through each one.
 
 ### Section 1: Imports and Node Class Setup
 
@@ -264,6 +287,13 @@ def handle_health_request(self, request, response):
 
 File: `src/robot_health_monitor/robot_health_monitor/robot_health_reporter.py`
 
+```mermaid
+flowchart LR
+    N1["Node 1: sensor_health_monitor"] -->|"/robot/health (RobotHealth, 2 Hz)"| SUB["health_sub\n(depth 10)"]
+    SUB --> CB["health_callback(msg)"]
+    CB --> LOG["Formatted Terminal Report"]
+```
+
 ```python
 class RobotHealthReporter(Node):
 
@@ -303,6 +333,15 @@ class RobotHealthReporter(Node):
 ## Part 4: Node 3 - `robot_diagnostics.py`
 
 File: `src/robot_health_monitor/robot_health_monitor/robot_diagnostics.py`
+
+```mermaid
+flowchart LR
+    INIT["RobotDiagnostics\ncreate_client('/get_robot_health')"] --> WAIT["wait_for_service(1.0 s)"]
+    WAIT --> REQ["call_async(GetRobotHealth.Request)"]
+    REQ -->|"Request"| N1["Node 1: sensor_health_monitor"]
+    N1 -->|"Response: RobotHealth report"| CB["response_callback(future)"]
+    CB --> LOG["Formatted Diagnostic Summary"]
+```
 
 ### Creating the Service Client
 
@@ -353,7 +392,7 @@ def response_callback(self, future):
 ```
 
 - **What it does**: Extracts `response = future.result()`, reads `report = response.report`, converts each boolean into `"HEALTHY"` or `"UNHEALTHY"`, and logs the diagnostic summary.
-- **Note on current implementation**: In `main()`, `rclpy.spin(node)` keeps running after `response_callback` prints the report until you press `Ctrl+C`, and there is no `try/except KeyboardInterrupt` wrapper around `rclpy.spin(node)`. This is noted in [future_improvements.md](../future_improvements.md).
+- **Note on current implementation**: In `main()`, `rclpy.spin(node)` keeps running after `response_callback` prints the report until you press `Ctrl+C` (which is caught cleanly by `try/except KeyboardInterrupt`). Adding an automatic exit after the single response is noted in [future_improvements.md](../future_improvements.md).
 
 ---
 

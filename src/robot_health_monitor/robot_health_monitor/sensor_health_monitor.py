@@ -1,3 +1,37 @@
+"""
+Node 1: Sensor Health Monitor (sensor_health_monitor)
+=====================================================
+
+Visual Data Flow:
+
+  Simulated Robot Sensors (Gazebo)
+  +------------------------------+
+  | /scan            (LaserScan) |---+
+  | /imu/data        (Imu)       |---+   QoS: qos_profile_sensor_data
+  | /joint_states    (JointState)|---+-------------------------------+
+  | /camera/image_raw (Image)    |---+                               |
+  +------------------------------+                                   v
+                                                  +----------------------------------+
+                                                  |      sensor_health_monitor       |
+                                                  |                                  |
+                                                  | 1. Callbacks save arrival time:  |
+                                                  |    self.last_seen[sensor]        |
+                                                  |                                  |
+                                                  | 2. Timer runs every 0.5 seconds: |
+                                                  |    checks elapsed <= 2.0 seconds |
+                                                  |                                  |
+                                                  | 3. Updates self.latest_report    |
+                                                  +----------------+-----------------+
+                                                                   |
+                          +----------------------------------------+----------------------------------+
+                          | (Topic: every 0.5 s)                                                      | (Service: on demand)
+                          v                                                                           v
+          +-------------------------------+                                           +-------------------------------+
+          | /robot/health (RobotHealth)   |                                           | /get_robot_health             |
+          | -> Node 2: reporter           |                                           | <- Node 3: robot_diagnostics  |
+          +-------------------------------+                                           +-------------------------------+
+"""
+
 import time
 
 import rclpy
@@ -5,250 +39,229 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 
 # Standard ROS 2 sensor message types
-from sensor_msgs.msg import LaserScan
+from sensor_msgs.msg import Image
 from sensor_msgs.msg import Imu
 from sensor_msgs.msg import JointState
-from sensor_msgs.msg import Image
+from sensor_msgs.msg import LaserScan
 
-# Custom interfaces created in our workspace
+# Custom message and service defined in robot_health_interfaces
 from robot_health_interfaces.msg import RobotHealth
 from robot_health_interfaces.srv import GetRobotHealth
 
 
 class SensorHealthMonitor(Node):
+    """Monitors four robot sensors and reports whether their data is fresh."""
 
     def __init__(self):
-        # Initialize the parent ROS 2 Node
-        # The node name in the ROS graph will be 'sensor_health_monitor'
+        # Register this node in the ROS 2 graph as 'sensor_health_monitor'
         super().__init__('sensor_health_monitor')
 
-        # -----------------------------------------
-        # PATCH 1: INTERNAL MEMORY
-        # -----------------------------------------
+        # ---------------------------------------------------------------------
+        # 1. INTERNAL STATE
+        # ---------------------------------------------------------------------
 
-        # Timestamp of the last received message for each sensor
-        # Initialized to None, indicating no data has been received yet
+        # Store the last arrival time (monotonic seconds) for each sensor.
+        # None means no message has been received from that sensor yet.
         self.last_seen = {
             'lidar': None,
             'imu': None,
             'joint_states': None,
-            'camera': None
+            'camera': None,
         }
 
-        # Create a health report object
-        # This report will be updated, published, and returned via service
+        # Store the latest health report so both the topic publisher and
+        # the service server always share the same up-to-date status.
         self.latest_report = RobotHealth()
 
-        # -----------------------------------------
-        # PATCH 2: SUBSCRIBERS
-        # -----------------------------------------
+        # ---------------------------------------------------------------------
+        # 2. SENSOR SUBSCRIBERS
+        # ---------------------------------------------------------------------
+        # qos_profile_sensor_data uses BEST_EFFORT reliability, which connects
+        # cleanly to both BEST_EFFORT hardware drivers and RELIABLE Gazebo plugins.
 
-        # Subscribe to LiDAR data on the /scan topic
-        # Executes lidar_callback whenever new data arrives
+        # Listen to LiDAR scans on /scan
         self.lidar_sub = self.create_subscription(
             LaserScan,
             '/scan',
             self.lidar_callback,
-            qos_profile_sensor_data
+            qos_profile_sensor_data,
         )
 
-        # Subscribe to IMU data on the /imu/data topic
+        # Listen to IMU readings on /imu/data
         self.imu_sub = self.create_subscription(
             Imu,
             '/imu/data',
             self.imu_callback,
-            qos_profile_sensor_data
+            qos_profile_sensor_data,
         )
 
-        # Subscribe to robot joint state information
+        # Listen to wheel/joint states on /joint_states
         self.joint_sub = self.create_subscription(
             JointState,
             '/joint_states',
             self.joint_callback,
-            qos_profile_sensor_data
+            qos_profile_sensor_data,
         )
 
-        # Subscribe to the camera image stream
+        # Listen to camera images on /camera/image_raw
         self.camera_sub = self.create_subscription(
             Image,
             '/camera/image_raw',
             self.camera_callback,
-            qos_profile_sensor_data
+            qos_profile_sensor_data,
         )
 
-        # -----------------------------------------
-        # PATCH 3: PUBLISHER
-        # -----------------------------------------
+        # ---------------------------------------------------------------------
+        # 3. HEALTH REPORT PUBLISHER
+        # ---------------------------------------------------------------------
 
-        # Publish the custom RobotHealth report
-        # Topic name is /robot/health
+        # Publish RobotHealth updates continuously on /robot/health
         self.health_pub = self.create_publisher(
             RobotHealth,
             '/robot/health',
-            10
+            10,
         )
 
-        # -----------------------------------------
-        # PATCH 4: SERVICE SERVER
-        # -----------------------------------------
+        # ---------------------------------------------------------------------
+        # 4. ON-DEMAND HEALTH SERVICE SERVER
+        # ---------------------------------------------------------------------
 
-        # Executes handle_health_request when a client calls /get_robot_health
+        # Return the latest RobotHealth report whenever a client calls /get_robot_health
         self.health_service = self.create_service(
             GetRobotHealth,
             '/get_robot_health',
-            self.handle_health_request
+            self.handle_health_request,
         )
 
-        # -----------------------------------------
-        # PATCH 5: TIMER
-        # -----------------------------------------
+        # ---------------------------------------------------------------------
+        # 5. PERIODIC HEALTH CHECK TIMER
+        # ---------------------------------------------------------------------
 
-        # Run the health check function every 0.5 seconds
+        # Run check_sensor_health() every 0.5 seconds (2 Hz).
+        # A timer is needed so silent sensors are still detected when callbacks stop.
         self.timer = self.create_timer(
             0.5,
-            self.check_sensor_health
+            self.check_sensor_health,
         )
 
-        self.get_logger().info(
-            'Sensor Health Monitor Started!'
-        )
+        self.get_logger().info('Sensor Health Monitor Started!')
 
-    # =========================================
-    # PATCH 6: SENSOR CALLBACK FUNCTIONS
-    # =========================================
+    # =========================================================================
+    # 6. SENSOR CALLBACKS
+    # =========================================================================
+    # Each callback stays short and only records the arrival time using
+    # time.monotonic(), which never jumps backward if the system clock changes.
 
-    # Record the arrival timestamp when a LiDAR message is received
     def lidar_callback(self, msg):
+        """Record the arrival time of the latest LiDAR scan."""
         self.last_seen['lidar'] = time.monotonic()
 
-    # Record the arrival timestamp when an IMU message is received
     def imu_callback(self, msg):
+        """Record the arrival time of the latest IMU message."""
         self.last_seen['imu'] = time.monotonic()
 
-    # Record the arrival timestamp when a JointState message is received
     def joint_callback(self, msg):
+        """Record the arrival time of the latest JointState message."""
         self.last_seen['joint_states'] = time.monotonic()
 
-    # Record the arrival timestamp when a Camera image is received
     def camera_callback(self, msg):
+        """Record the arrival time of the latest Camera image."""
         self.last_seen['camera'] = time.monotonic()
 
-    # =========================================
-    # PATCH 7: SENSOR HEALTH CHECK FUNCTION
-    # =========================================
+    # =========================================================================
+    # 7. FRESHNESS CHECK HELPER
+    # =========================================================================
 
     def is_sensor_healthy(self, sensor_name, current_time, timeout):
-
-        # Retrieve the last received timestamp for this sensor
+        """Return True if the sensor sent data within the timeout window."""
         last_time = self.last_seen[sensor_name]
 
-        # If no data has been received yet, mark the sensor as unhealthy
+        # If no message has ever arrived, mark the sensor unhealthy
         if last_time is None:
             return False
 
-        # Calculate elapsed time since the last received message
+        # Calculate how many seconds have passed since the last message
         elapsed_time = current_time - last_time
 
-        # Return True if elapsed time is within the timeout threshold, else False
+        # Healthy if the last message arrived within the allowed timeout
         return elapsed_time <= timeout
 
-    # =========================================
-    # PATCH 8: COMPLETE HEALTH MONITORING
-    # =========================================
+    # =========================================================================
+    # 8. PERIODIC HEALTH EVALUATION AND PUBLISHING
+    # =========================================================================
 
     def check_sensor_health(self):
-
-        # Get the current monotonic clock time
+        """Evaluate all four sensors, update latest_report, and publish it."""
+        # Take one clock reading so every sensor is checked at the same instant
         current_time = time.monotonic()
 
-        # Mark a sensor unhealthy if no data arrives within 2.0 seconds
+        # Maximum allowed silence (in seconds) before marking a sensor unhealthy
         timeout = 2.0
 
-        # Check the health status of all four sensors
-        # Store the boolean results in the health report
-
-        self.latest_report.lidar_healthy = (
-            self.is_sensor_healthy('lidar', current_time, timeout)
+        # Check each sensor individually
+        self.latest_report.lidar_healthy = self.is_sensor_healthy(
+            'lidar', current_time, timeout
+        )
+        self.latest_report.imu_healthy = self.is_sensor_healthy(
+            'imu', current_time, timeout
+        )
+        self.latest_report.joint_states_healthy = self.is_sensor_healthy(
+            'joint_states', current_time, timeout
+        )
+        self.latest_report.camera_healthy = self.is_sensor_healthy(
+            'camera', current_time, timeout
         )
 
-        self.latest_report.imu_healthy = (
-            self.is_sensor_healthy('imu', current_time, timeout)
-        )
-
-        self.latest_report.joint_states_healthy = (
-            self.is_sensor_healthy('joint_states', current_time, timeout)
-        )
-
-        self.latest_report.camera_healthy = (
-            self.is_sensor_healthy('camera', current_time, timeout)
-        )
-
-        # all() returns True only if all four sensor statuses are True
+        # The robot is healthy overall only when every monitored sensor is healthy
         self.latest_report.overall_healthy = all([
             self.latest_report.lidar_healthy,
             self.latest_report.imu_healthy,
             self.latest_report.joint_states_healthy,
-            self.latest_report.camera_healthy
+            self.latest_report.camera_healthy,
         ])
 
-        # Set a human-readable status message based on overall health
+        # Set a clear human-readable summary message
         if self.latest_report.overall_healthy:
             self.latest_report.status_message = 'All sensors are healthy'
         else:
             self.latest_report.status_message = 'One or more sensors are unhealthy'
 
-        # Stamp the report header with the current ROS time
-        self.latest_report.header.stamp = (
-            self.get_clock().now().to_msg()
-        )
+        # Stamp the message header with the current ROS 2 clock time
+        self.latest_report.header.stamp = self.get_clock().now().to_msg()
 
-        # Publish the complete health report to the topic
+        # Publish the updated health report to /robot/health
         self.health_pub.publish(self.latest_report)
 
-    # =========================================
-    # PATCH 9: SERVICE CALLBACK
-    # =========================================
+    # =========================================================================
+    # 9. SERVICE REQUEST HANDLER
+    # =========================================================================
 
     def handle_health_request(self, request, response):
-
-        # Copy the latest stored health report into the service response
+        """Return the latest stored RobotHealth report to a service client."""
         response.report = self.latest_report
-
-        self.get_logger().info(
-            'Health report requested by a client'
-        )
-
-        # Send the response back to the client
+        self.get_logger().info('Health report requested by a client')
         return response
 
 
-# =============================================
-# PATCH 10: MAIN FUNCTION
-# =============================================
+# =============================================================================
+# 10. MAIN ENTRY POINT
+# =============================================================================
 
 def main(args=None):
-
-    # Initialize ROS 2 communication
+    """Initialize ROS 2, spin the monitor node, and shut down cleanly."""
     rclpy.init(args=args)
-
-    # Instantiate our SensorHealthMonitor node
     node = SensorHealthMonitor()
 
     try:
-        # Keep the node alive and process callbacks
+        # Keep the node alive so subscribers, timers, and services run
         rclpy.spin(node)
-
     except KeyboardInterrupt:
         pass
-
     finally:
-        # Cleanly destroy the node
+        # Clean up node resources and shut down ROS 2
         node.destroy_node()
-
-        # Shut down ROS 2 communication
         rclpy.shutdown()
 
 
-# Entry point of the script
 if __name__ == '__main__':
     main()

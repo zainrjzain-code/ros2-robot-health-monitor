@@ -13,10 +13,10 @@ setup(
     ],
     install_requires=['setuptools'],
     zip_safe=True,
-    maintainer='ubuntu',
-    maintainer_email='ubuntu@todo.todo',
-    description='TODO: Package description',
-    license='TODO: License declaration',
+    maintainer='robot developer',
+    maintainer_email='zainrjzain-code@users.noreply.github.com',
+    description='ROS 2 sensor health monitoring, reporting, and diagnostic nodes for a simulated mobile robot',
+    license='Apache-2.0',
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
