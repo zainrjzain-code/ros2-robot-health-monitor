@@ -125,6 +125,7 @@ This repository includes a step-by-step learning guide written in simple English
 5. [05 - Testing and Fault Detection](docs/05-testing-and-fault-detection.md) - Verified healthy tests, fault injection test, and evidence.
 6. [06 - ROS 2 Concepts Used and Exercises](docs/06-ros2-concepts-used.md) - Every ROS 2 concept explained using this project, plus self-check exercises.
 7. [07 - Interview Preparation](docs/07-interview-preparation.md) - 30-second, 1-minute, and 3-minute pitches, plus technical and debugging Q&A.
+8. [08 - Debugging and Engineering Decisions](docs/08-debugging-and-engineering-decisions.md) - Real development issues, investigation methods, fixes, verification, and engineering lessons.
 
 ## Repository Structure
 
@@ -133,6 +134,12 @@ This repository includes a step-by-step learning guide written in simple English
 ## Known Limitations and Future Work
 
 See [future_improvements.md](future_improvements.md) for current gaps (such as missing launch file, hardcoded timeout, and placeholder package metadata) and planned upgrades for real-robot deployment.
+
+## AI Assistance and Project Development
+
+AI tools were used as a development assistant in this project for troubleshooting, debugging guidance, code review, documentation, and repository organization — not as a replacement for learning ROS 2 fundamentals.
+
+The system was built and tested in a ROS 2 Humble and Gazebo Classic simulation environment (Ubuntu 22.04). As a Robotics Sciences and AI student, I am continuing to strengthen my understanding of the architecture, implementation, and debugging workflow through hands-on practice.
 
 ## License
 
