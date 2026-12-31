@@ -1,6 +1,15 @@
 # ROS 2 Robot Health Monitor
 
-A ROS 2 Humble sensor health monitoring and diagnostic system for a simulated mobile robot. It uses custom ROS 2 interfaces, topic-based continuous health reporting, service-based on-demand diagnostics, and timeout-based sensor fault detection.
+![ROS 2 Humble](https://img.shields.io/badge/ROS_2-Humble-22314E?style=flat-square&logo=ros&logoColor=white)
+![Python 3.10](https://img.shields.io/badge/Python-3.10-3776AB?style=flat-square&logo=python&logoColor=white)
+![RViz2 & Gazebo](https://img.shields.io/badge/Simulation-RViz2_%26_Gazebo-00B4D8?style=flat-square)
+![License Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-2ea44f?style=flat-square)
+
+A ROS 2 Humble sensor health monitoring and diagnostic system for a simulated 4WD mobile robot (`my_mobile_robot`). It uses custom ROS 2 interfaces, topic based continuous health reporting, service based on demand diagnostics, and monotonic timeout sensor fault detection.
+
+![Live 3D Robot URDF and Health Diagnostics](screenshots/rviz_live_diagnostics.png)
+
+**Live Simulation Recording:** [Watch `media/robot_health_demo.mp4`](media/robot_health_demo.mp4)
 
 ## Problem Statement
 
@@ -137,7 +146,7 @@ See [future_improvements.md](future_improvements.md) for current gaps (such as m
 
 ## AI Assistance and Project Development
 
-AI tools were used as a development assistant in this project for troubleshooting, debugging guidance, code review, documentation, and repository organization — not as a replacement for learning ROS 2 fundamentals.
+AI tools were used as a development assistant in this project for troubleshooting, debugging guidance, code review, documentation, and repository organization, not as a replacement for learning ROS 2 fundamentals.
 
 The system was built and tested in a ROS 2 Humble and Gazebo Classic simulation environment (Ubuntu 22.04). As a Robotics Sciences and AI student, I am continuing to strengthen my understanding of the architecture, implementation, and debugging workflow through hands-on practice.
 
